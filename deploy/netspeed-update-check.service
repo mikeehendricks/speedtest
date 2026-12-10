@@ -1,0 +1,31 @@
+[Unit]
+Description=Check for NetSpeed updates
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=netspeed
+Group=netspeed
+ExecStart=/usr/local/sbin/netspeed-update --check
+TimeoutStartSec=60s
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RemoveIPC=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
