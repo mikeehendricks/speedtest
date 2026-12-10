@@ -384,9 +384,8 @@ a:focus-visible {
 }
 
 .gauge-needle {
-  /* Its parent translates the local origin to the hub, so rotation stays
-     anchored in viewBox space even while values animate rapidly. */
-  transition: transform 180ms linear;
+  /* Animate only the free endpoint; the line's x1/y1 remain pinned to the hub. */
+  transition: x2 140ms linear, y2 140ms linear;
 }
 
 .needle-shadow,
@@ -424,15 +423,8 @@ a:focus-visible {
   position: absolute;
   z-index: 1;
   top: 92px;
-  left: 50%;
-  width: max-content;
-  min-width: 108px;
-  padding: 3px 16px 4px;
-  border: 1px solid rgba(139, 164, 190, 0.12);
-  border-radius: 15px;
-  background: rgba(8, 17, 31, 0.94);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
-  transform: translateX(-50%);
+  left: 0;
+  right: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
