@@ -6,14 +6,14 @@ INSTALL_DIR="/opt/netspeed"
 SERVICE_FILE="/etc/systemd/system/netspeed.service"
 ENV_FILE="/etc/default/netspeed"
 SOURCE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-PORT="${1:-8080}"
+PORT="${1:-80}"
 
 usage() {
   cat <<'USAGE'
 Usage: sudo ./install.sh [PORT]
 
 Install NetSpeed on Ubuntu Server or Debian with systemd.
-PORT defaults to 8080; choose an unprivileged TCP port from 1024 to 65535.
+PORT defaults to 80; choose a TCP port from 1 to 65535.
 USAGE
 }
 
@@ -25,14 +25,14 @@ if [[ "$#" -gt 1 ]]; then
   usage >&2
   exit 2
 fi
-if [[ ! "${PORT}" =~ ^[0-9]{4,5}$ ]]; then
-  echo "Error: PORT must be an integer between 1024 and 65535." >&2
+if [[ ! "${PORT}" =~ ^[0-9]{1,5}$ ]]; then
+  echo "Error: PORT must be an integer between 1 and 65535." >&2
   usage >&2
   exit 2
 fi
 PORT_NUMBER=$((10#${PORT}))
-if (( PORT_NUMBER < 1024 || PORT_NUMBER > 65535 )); then
-  echo "Error: PORT must be an integer between 1024 and 65535." >&2
+if (( PORT_NUMBER < 1 || PORT_NUMBER > 65535 )); then
+  echo "Error: PORT must be an integer between 1 and 65535." >&2
   usage >&2
   exit 2
 fi
@@ -145,7 +145,9 @@ MemoryDenyWriteExecute=true
 RestrictSUIDSGID=true
 RestrictRealtime=true
 RemoveIPC=true
-CapabilityBoundingSet=
+# Only this capability is needed for an unprivileged process to bind low ports.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 SystemCallArchitectures=native
 

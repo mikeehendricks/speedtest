@@ -46,16 +46,18 @@ The video below shows a complete run in the app. It is 25 seconds long. The reco
 Supported: Ubuntu Server and Debian with **Python 3.8+** and systemd. The service uses Python's standard library; there are no pip or npm runtime packages.
 
 ```bash
-sudo ./install.sh             # listens on TCP 8080
-sudo ./install.sh 9000        # choose another unprivileged port (1024–65535)
+sudo ./install.sh             # listens on TCP 80
+sudo ./install.sh 9000        # choose another TCP port (1–65535)
 ```
+
+To change an existing install's configured port, pass it explicitly (for example, `sudo ./install.sh 80`); otherwise the installer preserves `/etc/default/netspeed` settings.
 
 The installer:
 
 1. Installs the Ubuntu/Debian `python3` package with `apt`.
 2. Creates a locked-down `netspeed` system account.
 3. Installs the app under `/opt/netspeed`, owned by root and readable by the service account.
-4. Creates and enables a hardened `netspeed.service` systemd unit.
+4. Creates and enables a hardened `netspeed.service` systemd unit. It runs as an unprivileged user and receives only `CAP_NET_BIND_SERVICE` so it can bind port 80.
 
 Useful commands:
 
@@ -69,10 +71,10 @@ sudo systemctl restart netspeed
 The installer does **not** change firewall rules. If you use UFW, permit only the networks that should reach the service, for example:
 
 ```bash
-sudo ufw allow from 192.168.1.0/24 to any port 8080 proto tcp
+sudo ufw allow from 192.168.1.0/24 to any port 80 proto tcp
 ```
 
-Then visit `http://<server-ip>:8080/` from a browser that can reach that host.
+Then visit `http://<server-ip>/` from a browser that can reach that host.
 
 ### Public access and HTTPS
 
@@ -80,7 +82,7 @@ For public access, terminate TLS at a reverse proxy rather than exposing the bui
 
 1. Install Nginx and obtain a TLS certificate for your hostname (for example, with Certbot).
 2. Replace `speed.example.com` and the certificate paths in the sample.
-3. Set `NETSPEED_HOST=127.0.0.1` in `/etc/default/netspeed` so the app is reachable only through local Nginx, then restart the service.
+3. Set `NETSPEED_HOST=127.0.0.1` and `NETSPEED_PORT=8080` in `/etc/default/netspeed` so the app uses a loopback-only backend (the sample Nginx site listens on public port 80/443 and proxies to 8080), then restart the service.
 4. Enable the Nginx site and permit TCP 80/443 as appropriate.
 
 The sample disables response/request buffering and compression so they do not distort throughput measurements. Keep `client_max_body_size` above the configured upload limit. The service has no user accounts or administrative endpoints; restrict access with your firewall and proxy policy.
@@ -92,7 +94,7 @@ Edit `/etc/default/netspeed` and restart the service to apply changes:
 | Variable | Default | Description |
 | --- | --- | --- |
 | `NETSPEED_HOST` | `0.0.0.0` | Bind address. Use `127.0.0.1` behind a same-host reverse proxy. |
-| `NETSPEED_PORT` | `8080` | Listening TCP port. |
+| `NETSPEED_PORT` | `80` | Listening TCP port (1–65535). For a reverse proxy, use a loopback backend such as 8080. |
 | `NETSPEED_SERVER_NAME` | `Self-hosted server` | Name shown in the dashboard (up to 60 printable characters). |
 | `NETSPEED_MAX_WORKERS` | `32` | Maximum simultaneous HTTP client workers (1–64). Excess clients receive `503` with `Retry-After`. |
 | `NETSPEED_MAX_DOWNLOAD_BYTES` | `33554432` | Maximum size of a single generated download response (1 KiB–256 MiB). |
@@ -108,7 +110,7 @@ sudo ./uninstall.sh
 
 ## Run from source
 
-No installation is needed for local development:
+No installation is needed for local development. The server defaults to port 80; use port 8080 for a non-root local run:
 
 ```bash
 python3 server.py --host 127.0.0.1 --port 8080

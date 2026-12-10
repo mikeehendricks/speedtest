@@ -437,7 +437,7 @@ def build_server(
     if host is None:
         host = os.environ.get("NETSPEED_HOST", "0.0.0.0")
     if port is None:
-        port = _env_int("NETSPEED_PORT", 8080, 1, 65535)
+        port = _env_int("NETSPEED_PORT", 80, 1, 65535)
     if public_name is None:
         public_name = os.environ.get("NETSPEED_SERVER_NAME", "Self-hosted server")
     if max_workers is None:
@@ -462,8 +462,8 @@ def main() -> None:
     parser.add_argument(
         "--port",
         type=int,
-        default=_env_int("NETSPEED_PORT", 8080, 1, 65535),
-        help="listening port (default: 8080)",
+        default=_env_int("NETSPEED_PORT", 80, 1, 65535),
+        help="listening port (default: 80)",
     )
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
