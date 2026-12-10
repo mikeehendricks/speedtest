@@ -81,12 +81,8 @@
               </defs>
               <path class="gauge-track" d="M35 155a125 125 0 0 1 250 0"/>
               <path id="gauge-progress" class="gauge-progress" d="M35 155a125 125 0 0 1 250 0" stroke-dashoffset="393"/>
-              <g class="gauge-needle-anchor" transform="translate(160 155)">
-                <g id="gauge-needle" class="gauge-needle" transform="rotate(-90)">
-                  <path d="M0 0 0 -106" class="needle-shadow"/>
-                  <path d="M0 0 0 -106" class="needle-line" filter="url(#needle-glow)"/>
-                </g>
-              </g>
+              <line id="gauge-needle-shadow" class="gauge-needle needle-shadow" x1="160" y1="155" x2="54" y2="155"/>
+              <line id="gauge-needle" class="gauge-needle needle-line" x1="160" y1="155" x2="54" y2="155" filter="url(#needle-glow)"/>
               <circle class="gauge-hub-shadow" cx="160" cy="155" r="10"/>
               <circle class="gauge-hub" cx="160" cy="155" r="6"/>
               <circle class="gauge-end" cx="35" cy="155" r="3"/>

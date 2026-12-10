@@ -20,7 +20,15 @@ NetSpeed is a lightweight, self-hosted browser speed test with a live gauge and 
 
 ![NetSpeed dashboard on a 390-pixel mobile viewport](docs/screenshots/dashboard-mobile.png)
 
-## Demo video
+## Demo
+
+### 10-second animated preview
+
+This GIF shows the live gauge through the download-to-upload transition. It was recorded with a locally throttled test connection, so the displayed rates are illustrative.
+
+![10-second animated NetSpeed demo showing the live gauge](docs/demo.gif)
+
+### Full demo video
 
 The video below shows a complete run in the app. It is 25 seconds long. The recording uses a locally throttled test connection so the measurement stages stay visible; its displayed rates are illustrative.
 

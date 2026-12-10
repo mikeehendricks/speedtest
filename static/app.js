@@ -8,6 +8,9 @@
   const MAX_DOWNLOAD_CHUNK_BYTES = 16 * 1024 * 1024;
   const GAUGE_ARC_LENGTH = 393;
   const GAUGE_MAX_MBPS = 1000;
+  const GAUGE_CENTER_X = 160;
+  const GAUGE_CENTER_Y = 155;
+  const GAUGE_NEEDLE_LENGTH = 106;
 
   const elements = {
     start: document.getElementById('start-test'),
@@ -23,6 +26,7 @@
     gaugeValue: document.getElementById('gauge-value'),
     gaugeUnit: document.getElementById('gauge-unit'),
     gaugeProgress: document.getElementById('gauge-progress'),
+    gaugeNeedleShadow: document.getElementById('gauge-needle-shadow'),
     gaugeNeedle: document.getElementById('gauge-needle'),
     ping: document.getElementById('ping-value'),
     jitter: document.getElementById('jitter-value'),
@@ -82,11 +86,17 @@
     const fraction = Math.max(0, Math.min(1, Math.log10(safeSpeed + 1) / Math.log10(GAUGE_MAX_MBPS + 1)));
     const offset = GAUGE_ARC_LENGTH * (1 - fraction);
     const degrees = -90 + (180 * fraction);
+    const radians = (degrees * Math.PI) / 180;
+    const needleX = String((GAUGE_CENTER_X + GAUGE_NEEDLE_LENGTH * Math.sin(radians)).toFixed(2));
+    const needleY = String((GAUGE_CENTER_Y - GAUGE_NEEDLE_LENGTH * Math.cos(radians)).toFixed(2));
 
     elements.gaugeValue.textContent = formatMbps(safeSpeed);
     elements.gaugeUnit.textContent = 'Mbps';
     elements.gaugeProgress.setAttribute('stroke-dashoffset', String(offset));
-    elements.gaugeNeedle.setAttribute('transform', `rotate(${degrees})`);
+    elements.gaugeNeedleShadow.setAttribute('x2', needleX);
+    elements.gaugeNeedleShadow.setAttribute('y2', needleY);
+    elements.gaugeNeedle.setAttribute('x2', needleX);
+    elements.gaugeNeedle.setAttribute('y2', needleY);
     elements.gauge.setAttribute('aria-label', accessibleLabel || `Speed ${formatMbps(safeSpeed)} megabits per second`);
   }
 
@@ -501,6 +511,5 @@
   elements.copyButton.addEventListener('click', copyResults);
   elements.dismissError.addEventListener('click', hideError);
   elements.gaugeProgress.setAttribute('stroke-dashoffset', String(GAUGE_ARC_LENGTH));
-  elements.gaugeNeedle.setAttribute('transform', 'rotate(-90)');
   connectToServer({ showFailure: true });
 })();
