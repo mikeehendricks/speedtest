@@ -740,6 +740,43 @@ a:focus-visible {
   height: 5px;
 }
 
+.client-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  max-width: 100%;
+  margin: 10px 0 0;
+  padding: 0;
+}
+
+.client-fact {
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(5, 16, 28, 0.42);
+}
+
+.client-fact dt {
+  margin: 0 0 5px;
+  color: #758a9e;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 8px;
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+}
+
+.client-fact dd {
+  margin: 0;
+  color: #dce7ef;
+  font-size: 11px;
+  line-height: 1.35;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
 .test-progress {
   padding: 18px 36px 22px;
   border-top: 1px solid var(--line);
@@ -994,7 +1031,8 @@ a:focus-visible {
 
   .results-heading,
   .metrics-grid,
-  .server-card {
+  .server-card,
+  .client-facts {
     max-width: 520px;
     margin-right: auto;
     margin-left: auto;

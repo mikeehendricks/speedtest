@@ -6,8 +6,11 @@ import socket
 import threading
 import time
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
-from server import BoundedThreadingHTTPServer, NetSpeedHandler
+from server import BoundedThreadingHTTPServer, NetSpeedHandler, _app_version, _client_ip_from_peer
 
 
 class ServerTestCase(unittest.TestCase):
@@ -52,8 +55,41 @@ class ServerTestCase(unittest.TestCase):
             "maxDownloadBytes": 2 * 1024 * 1024,
             "maxUploadBytes": 512 * 1024,
             "parallelStreams": 4,
+            "clientIp": "127.0.0.1",
+            "version": _app_version(),
         })
         self.assertEqual(self.headers_dict(headers)["cache-control"], "no-store, no-cache, must-revalidate, max-age=0")
+
+    def test_config_uses_loopback_proxy_client_ip(self) -> None:
+        status, _headers, body = self.request(
+            "GET", "/api/config", headers={"X-Real-IP": "198.51.100.37"}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["clientIp"], "198.51.100.37")
+
+    def test_forwarded_ip_is_ignored_for_non_loopback_peer(self) -> None:
+        self.assertEqual(
+            _client_ip_from_peer("203.0.113.14", "198.51.100.37"),
+            "203.0.113.14",
+        )
+        self.assertEqual(
+            _client_ip_from_peer("127.0.0.1", "not-an-ip"),
+            "127.0.0.1",
+        )
+        self.assertEqual(
+            _client_ip_from_peer("::ffff:127.0.0.1", "2001:db8::1"),
+            "2001:db8::1",
+        )
+
+    def test_app_version_uses_short_installed_revision(self) -> None:
+        with TemporaryDirectory() as directory:
+            revision_file = Path(directory) / "REVISION"
+            revision_file.write_text("a" * 40 + "\n", encoding="ascii")
+            with patch("server.REVISION_FILE", revision_file):
+                self.assertEqual(_app_version(), "aaaaaaa")
+            revision_file.write_text("unknown\n", encoding="ascii")
+            with patch("server.REVISION_FILE", revision_file):
+                self.assertEqual(_app_version(), "unknown")
 
     def test_static_page_has_security_headers(self) -> None:
         status, headers, body = self.request("GET", "/")
