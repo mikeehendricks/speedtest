@@ -1,0 +1,45 @@
+[Unit]
+Description=NetSpeed self-hosted network speed test
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=netspeed
+Group=netspeed
+EnvironmentFile=/etc/default/netspeed
+WorkingDirectory=/opt/netspeed
+ExecStart=/usr/bin/python3 /opt/netspeed/server.py
+Restart=on-failure
+RestartSec=2s
+TimeoutStopSec=15s
+KillSignal=SIGINT
+UMask=0027
+LimitNOFILE=4096
+TasksMax=80
+
+# Least-privilege sandbox; the app only reads its own code and serves sockets.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictSUIDSGID=true
+RestrictRealtime=true
+RemoveIPC=true
+# Only this capability is needed for an unprivileged process to bind low ports.
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

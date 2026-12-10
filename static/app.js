@@ -8,6 +8,8 @@
   const MAX_DOWNLOAD_CHUNK_BYTES = 16 * 1024 * 1024;
   const GAUGE_ARC_LENGTH = 393;
   const GAUGE_MAX_MBPS = 1000;
+  const GAUGE_CENTER_X = 160;
+  const GAUGE_CENTER_Y = 155;
 
   const elements = {
     start: document.getElementById('start-test'),
@@ -86,7 +88,10 @@
     elements.gaugeValue.textContent = formatMbps(safeSpeed);
     elements.gaugeUnit.textContent = 'Mbps';
     elements.gaugeProgress.setAttribute('stroke-dashoffset', String(offset));
-    elements.gaugeNeedle.setAttribute('transform', `rotate(${degrees} 160 155)`);
+    elements.gaugeNeedle.setAttribute(
+      'transform',
+      `rotate(${degrees} ${GAUGE_CENTER_X} ${GAUGE_CENTER_Y})`,
+    );
     elements.gauge.setAttribute('aria-label', accessibleLabel || `Speed ${formatMbps(safeSpeed)} megabits per second`);
   }
 
@@ -501,6 +506,9 @@
   elements.copyButton.addEventListener('click', copyResults);
   elements.dismissError.addEventListener('click', hideError);
   elements.gaugeProgress.setAttribute('stroke-dashoffset', String(GAUGE_ARC_LENGTH));
-  elements.gaugeNeedle.setAttribute('transform', 'rotate(-90 160 155)');
+  elements.gaugeNeedle.setAttribute(
+    'transform',
+    `rotate(-90 ${GAUGE_CENTER_X} ${GAUGE_CENTER_Y})`,
+  );
   connectToServer({ showFailure: true });
 })();

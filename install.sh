@@ -5,6 +5,10 @@ APP_NAME="netspeed"
 INSTALL_DIR="/opt/netspeed"
 SERVICE_FILE="/etc/systemd/system/netspeed.service"
 ENV_FILE="/etc/default/netspeed"
+UPDATE_SCRIPT="/usr/local/libexec/netspeed-update.py"
+UPDATE_WRAPPER="/usr/local/sbin/netspeed-update"
+UPDATE_CHECK_SERVICE="/etc/systemd/system/netspeed-update-check.service"
+UPDATE_CHECK_TIMER="/etc/systemd/system/netspeed-update-check.timer"
 SOURCE_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PORT="${1:-80}"
 
@@ -41,8 +45,12 @@ if (( EUID != 0 )); then
   echo "Error: run this installer with sudo or as root." >&2
   exit 1
 fi
-if [[ ! -f "${SOURCE_DIR}/server.py" || ! -d "${SOURCE_DIR}/static" ]]; then
-  echo "Error: server.py and static/ must be alongside install.sh." >&2
+if [[ ! -f "${SOURCE_DIR}/server.py" || ! -f "${SOURCE_DIR}/update.py" || ! -d "${SOURCE_DIR}/static" || \
+      ! -f "${SOURCE_DIR}/deploy/netspeed.service" || \
+      ! -f "${SOURCE_DIR}/deploy/netspeed-update" || \
+      ! -f "${SOURCE_DIR}/deploy/netspeed-update-check.service" || \
+      ! -f "${SOURCE_DIR}/deploy/netspeed-update-check.timer" ]]; then
+  echo "Error: application files, update tools, and deploy/ units must be alongside install.sh." >&2
   exit 1
 fi
 if [[ ! -f /etc/os-release ]]; then
@@ -77,10 +85,27 @@ fi
 
 install -d -o root -g "${APP_NAME}" -m 0750 "${INSTALL_DIR}"
 install -d -o root -g "${APP_NAME}" -m 0750 "${INSTALL_DIR}/static"
+install -d -o root -g root -m 0755 /usr/local/libexec
 install -o root -g "${APP_NAME}" -m 0640 "${SOURCE_DIR}/server.py" "${INSTALL_DIR}/server.py"
 install -o root -g "${APP_NAME}" -m 0640 "${SOURCE_DIR}/static/index.html" "${INSTALL_DIR}/static/index.html"
 install -o root -g "${APP_NAME}" -m 0640 "${SOURCE_DIR}/static/styles.css" "${INSTALL_DIR}/static/styles.css"
 install -o root -g "${APP_NAME}" -m 0640 "${SOURCE_DIR}/static/app.js" "${INSTALL_DIR}/static/app.js"
+install -o root -g root -m 0755 "${SOURCE_DIR}/update.py" "${UPDATE_SCRIPT}"
+install -o root -g root -m 0755 "${SOURCE_DIR}/deploy/netspeed-update" "${UPDATE_WRAPPER}"
+install -o root -g root -m 0644 "${SOURCE_DIR}/deploy/netspeed.service" "${SERVICE_FILE}"
+install -o root -g root -m 0644 "${SOURCE_DIR}/deploy/netspeed-update-check.service" "${UPDATE_CHECK_SERVICE}"
+install -o root -g root -m 0644 "${SOURCE_DIR}/deploy/netspeed-update-check.timer" "${UPDATE_CHECK_TIMER}"
+
+SOURCE_REVISION="unknown"
+if command -v git >/dev/null 2>&1; then
+  SOURCE_REVISION="$(git -c safe.directory="${SOURCE_DIR}" -C "${SOURCE_DIR}" rev-parse --verify HEAD 2>/dev/null || true)"
+fi
+if [[ ! "${SOURCE_REVISION}" =~ ^[0-9a-f]{40}$ ]]; then
+  SOURCE_REVISION="unknown"
+fi
+printf '%s\n' "${SOURCE_REVISION}" >"${INSTALL_DIR}/REVISION"
+chown root:"${APP_NAME}" "${INSTALL_DIR}/REVISION"
+chmod 0640 "${INSTALL_DIR}/REVISION"
 
 if [[ ! -e "${ENV_FILE}" ]]; then
   cat >"${ENV_FILE}" <<EOF
@@ -107,61 +132,19 @@ chmod 0644 "${ENV_FILE}"
 EFFECTIVE_PORT="$(awk -F= '/^NETSPEED_PORT=[0-9]+$/ { print $2; exit }' "${ENV_FILE}")"
 EFFECTIVE_PORT="${EFFECTIVE_PORT:-${PORT}}"
 
-cat >"${SERVICE_FILE}" <<'UNIT'
-[Unit]
-Description=NetSpeed self-hosted network speed test
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-User=netspeed
-Group=netspeed
-EnvironmentFile=/etc/default/netspeed
-WorkingDirectory=/opt/netspeed
-ExecStart=/usr/bin/python3 /opt/netspeed/server.py
-Restart=on-failure
-RestartSec=2s
-TimeoutStopSec=15s
-KillSignal=SIGINT
-UMask=0027
-LimitNOFILE=4096
-TasksMax=80
-
-# Least-privilege sandbox; the app only reads its own code and serves sockets.
-NoNewPrivileges=true
-PrivateTmp=true
-PrivateDevices=true
-ProtectSystem=strict
-ProtectHome=true
-ProtectKernelTunables=true
-ProtectKernelModules=true
-ProtectKernelLogs=true
-ProtectControlGroups=true
-ProtectClock=true
-ProtectHostname=true
-LockPersonality=true
-MemoryDenyWriteExecute=true
-RestrictSUIDSGID=true
-RestrictRealtime=true
-RemoveIPC=true
-# Only this capability is needed for an unprivileged process to bind low ports.
-AmbientCapabilities=CAP_NET_BIND_SERVICE
-CapabilityBoundingSet=CAP_NET_BIND_SERVICE
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
-SystemCallArchitectures=native
-
-[Install]
-WantedBy=multi-user.target
-UNIT
-chmod 0644 "${SERVICE_FILE}"
-
 systemctl daemon-reload
 systemctl enable netspeed.service
 if systemctl is-active --quiet netspeed.service; then
   systemctl restart netspeed.service
 else
   systemctl start netspeed.service
+fi
+
+if [[ "${SOURCE_REVISION}" =~ ^[0-9a-f]{40}$ ]]; then
+  systemctl enable --now netspeed-update-check.timer
+else
+  systemctl disable --now netspeed-update-check.timer 2>/dev/null || true
+  echo "Warning: source is not a Git checkout; update checks are disabled until reinstalled from a clone."
 fi
 
 cat <<EOF
@@ -179,3 +162,21 @@ For public use, put the service behind HTTPS. See deploy/nginx.conf and the
 Ubuntu Server setup steps in README.md. The built-in server is intended for
 trusted networks or a TLS-terminating reverse proxy.
 EOF
+
+if [[ "${SOURCE_REVISION}" =~ ^[0-9a-f]{40}$ ]]; then
+  cat <<'EOF'
+
+Updates:
+  sudo netspeed-update --check
+  sudo netspeed-update --apply
+
+A daily timer checks upstream without installing automatically. View its result with:
+  sudo journalctl -u netspeed-update-check.service
+EOF
+else
+  cat <<'EOF'
+
+Update checks are disabled because this source has no Git revision metadata.
+Reinstall from a Git clone to enable the daily check and updater.
+EOF
+fi

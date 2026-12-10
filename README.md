@@ -43,9 +43,13 @@ The video below shows a complete run in the app. It is 25 seconds long. The reco
 
 ## Install on Ubuntu Server
 
-Supported: Ubuntu Server and Debian with **Python 3.8+** and systemd. The service uses Python's standard library; there are no pip or npm runtime packages.
+Supported: Ubuntu Server and Debian with **Python 3.8+** and systemd. The service uses Python's standard library; there are no pip or npm runtime packages. Clone the repository on the server so the installer can record the exact source revision for safe updates. Git is needed for checkout and install-time revision detection, but not at runtime:
 
 ```bash
+# Only if Git is not already installed:
+sudo apt-get install -y git
+git clone https://github.com/mikeehendricks/speedtest.git
+cd speedtest
 sudo ./install.sh             # listens on TCP 80
 sudo ./install.sh 9000        # choose another TCP port (1–65535)
 ```
@@ -58,6 +62,7 @@ The installer:
 2. Creates a locked-down `netspeed` system account.
 3. Installs the app under `/opt/netspeed`, owned by root and readable by the service account.
 4. Creates and enables a hardened `netspeed.service` systemd unit. It runs as an unprivileged user and receives only `CAP_NET_BIND_SERVICE` so it can bind port 80.
+5. Installs the `netspeed-update` host command and a daily, non-installing systemd update check. Applying an update is an explicit root action.
 
 Useful commands:
 
@@ -67,6 +72,19 @@ sudo journalctl -u netspeed -f
 sudo nano /etc/default/netspeed
 sudo systemctl restart netspeed
 ```
+
+### Updates
+
+The installer adds a daily systemd timer that checks the official GitHub `main` branch; it **does not install updates automatically**. When a newer commit is available, review/apply it from the server:
+
+```bash
+sudo netspeed-update --check
+sudo netspeed-update --apply
+```
+
+See scheduled check results with `sudo journalctl -u netspeed-update-check.service` (and the next run with `systemctl list-timers netspeed-update-check.timer`). The server needs outbound HTTPS access to `api.github.com` and `codeload.github.com` for these checks and downloads.
+
+Applying an update requires root and restarts NetSpeed. The updater only installs a fixed allowlist of application and systemd files, preserves `/etc/default/netspeed`, refuses to replace a newer or divergent source revision, and restores the previous files if the service does not restart successfully. Updates are initiated on the host; no unauthenticated update endpoint is exposed in the web app. Install from a Git checkout so the updater can verify the installed revision against upstream.
 
 The installer does **not** change firewall rules. If you use UFW, permit only the networks that should reach the service, for example:
 
@@ -141,7 +159,7 @@ node --check static/app.js
 bash -n install.sh uninstall.sh
 ```
 
-The test suite covers upload/download bounds, malformed and duplicate parameters, chunked request rejection, origin policy, path traversal attempts, response headers, and the worker limit. These checks reduce risk but are not a substitute for keeping the host OS and reverse proxy patched or for a professional penetration test.
+The test suite covers upload/download bounds, malformed and duplicate parameters, chunked request rejection, origin policy, path traversal attempts, response headers, the worker limit, update ancestry checks, and unsafe update archive rejection. These checks reduce risk but are not a substitute for keeping the host OS and reverse proxy patched or for a professional penetration test.
 
 ## Limitations
 
