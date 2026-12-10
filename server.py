@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import logging
 import os
@@ -17,6 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 
 APP_DIR = Path(__file__).resolve().parent
 STATIC_DIR = APP_DIR / "static"
+REVISION_FILE = APP_DIR / "REVISION"
 
 MIB = 1024 * 1024
 DEFAULT_MAX_DOWNLOAD_BYTES = 32 * MIB
@@ -69,6 +71,40 @@ def _env_int(name: str, default: int, minimum: int, maximum: int) -> int:
 def _clean_server_name(value: str) -> str:
     cleaned = "".join(char for char in value if char.isprintable()).strip()
     return cleaned[:60] or "Self-hosted server"
+
+
+def _parse_ip_address(value: str) -> ipaddress.IPv4Address | ipaddress.IPv6Address | None:
+    try:
+        address = ipaddress.ip_address(value.strip())
+    except (AttributeError, ValueError):
+        return None
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        return address.ipv4_mapped
+    return address
+
+
+def _client_ip_from_peer(peer_address: str, real_ip: str | None = None) -> str:
+    peer = _parse_ip_address(peer_address)
+    if peer is None:
+        return "Unknown"
+    # Only trust the proxy header for a loopback peer. The example Nginx config
+    # sets this header while proxying to 127.0.0.1; arbitrary clients cannot
+    # choose their displayed address when connecting directly to NetSpeed.
+    if peer.is_loopback and real_ip:
+        proxied = _parse_ip_address(real_ip)
+        if proxied is not None:
+            return str(proxied)
+    return str(peer)
+
+
+def _app_version() -> str:
+    try:
+        revision = REVISION_FILE.read_text(encoding="ascii").strip()
+    except OSError:
+        return "development"
+    if re.fullmatch(r"[0-9a-f]{40}", revision):
+        return revision[:7]
+    return "unknown"
 
 
 def _error_label(status: int) -> str:
@@ -194,6 +230,8 @@ class NetSpeedHandler(BaseHTTPRequestHandler):
             if query:
                 self._send_json(400, {"error": "Unexpected query parameters"})
                 return
+            real_ip_headers = self.headers.get_all("X-Real-IP") or []
+            real_ip = real_ip_headers[0] if len(real_ip_headers) == 1 else None
             self._send_json(
                 200,
                 {
@@ -201,6 +239,8 @@ class NetSpeedHandler(BaseHTTPRequestHandler):
                     "maxDownloadBytes": self.server.max_download_bytes,  # type: ignore[attr-defined]
                     "maxUploadBytes": self.server.max_upload_bytes,  # type: ignore[attr-defined]
                     "parallelStreams": 4,
+                    "clientIp": _client_ip_from_peer(self.client_address[0], real_ip),
+                    "version": _app_version(),
                 },
             )
             return

@@ -7,7 +7,10 @@
   const MAX_UPLOAD_CHUNK_BYTES = 2 * 1024 * 1024;
   const MAX_DOWNLOAD_CHUNK_BYTES = 16 * 1024 * 1024;
   const GAUGE_ARC_LENGTH = 393;
-  const GAUGE_MAX_MBPS = 1000;
+  const GAUGE_INITIAL_MAX_MBPS = 100;
+  const GAUGE_MIN_MAX_MBPS = 1;
+  const GAUGE_HEADROOM_FACTOR = 1.5;
+  const GAUGE_SCALE_STEPS = [1, 1.25, 1.5, 2, 2.5, 3, 4, 5, 7.5, 10];
   const GAUGE_CENTER_X = 160;
   const GAUGE_CENTER_Y = 155;
   const GAUGE_NEEDLE_LENGTH = 106;
@@ -22,9 +25,12 @@
     serverHealth: document.getElementById('server-health'),
     serverName: document.getElementById('server-name'),
     serverAddress: document.getElementById('server-address'),
+    clientIp: document.getElementById('client-ip'),
+    appVersion: document.getElementById('app-version'),
     gauge: document.getElementById('speed-gauge'),
     gaugeValue: document.getElementById('gauge-value'),
     gaugeUnit: document.getElementById('gauge-unit'),
+    gaugeMaxLabel: document.getElementById('gauge-max-label'),
     gaugeProgress: document.getElementById('gauge-progress'),
     gaugeNeedleShadow: document.getElementById('gauge-needle-shadow'),
     gaugeNeedle: document.getElementById('gauge-needle'),
@@ -53,6 +59,7 @@
   };
 
   let serverConfig = null;
+  let gaugeMaxMbps = GAUGE_INITIAL_MAX_MBPS;
   let testRunning = false;
   let lastResult = null;
   let copyResetTimer = 0;
@@ -81,14 +88,39 @@
     elements.announcement.textContent = message;
   }
 
+  function formatGaugeMaximum(value) {
+    if (value >= 10000) return `${(value / 1000).toFixed(value % 1000 === 0 ? 0 : 1)}k`;
+    return new Intl.NumberFormat('en-US', {
+      maximumFractionDigits: Number.isInteger(value) ? 0 : 1,
+    }).format(value);
+  }
+
+  function niceGaugeMaximum(requiredMbps) {
+    const safeRequired = Math.max(GAUGE_MIN_MAX_MBPS, requiredMbps);
+    const magnitude = 10 ** Math.floor(Math.log10(safeRequired));
+    const normalized = safeRequired / magnitude;
+    const step = GAUGE_SCALE_STEPS.find((candidate) => normalized <= candidate + Number.EPSILON) || 10;
+    return Number((step * magnitude).toPrecision(12));
+  }
+
+  function setGaugeMaximumForBandwidth(speedMbps, onlyGrow = false) {
+    const nextMaximum = niceGaugeMaximum(speedMbps * GAUGE_HEADROOM_FACTOR);
+    if (onlyGrow && nextMaximum <= gaugeMaxMbps) return;
+    if (nextMaximum === gaugeMaxMbps) return;
+    gaugeMaxMbps = nextMaximum;
+    elements.gaugeMaxLabel.textContent = formatGaugeMaximum(gaugeMaxMbps);
+  }
+
   function setGauge(speedMbps, accessibleLabel) {
     const safeSpeed = Number.isFinite(speedMbps) && speedMbps > 0 ? speedMbps : 0;
-    const fraction = Math.max(0, Math.min(1, Math.log10(safeSpeed + 1) / Math.log10(GAUGE_MAX_MBPS + 1)));
+    if (safeSpeed > 0) setGaugeMaximumForBandwidth(safeSpeed, true);
+    const fraction = Math.max(0, Math.min(1, safeSpeed / gaugeMaxMbps));
     const offset = GAUGE_ARC_LENGTH * (1 - fraction);
     const degrees = -90 + (180 * fraction);
     const radians = (degrees * Math.PI) / 180;
     const needleX = String((GAUGE_CENTER_X + GAUGE_NEEDLE_LENGTH * Math.sin(radians)).toFixed(2));
     const needleY = String((GAUGE_CENTER_Y - GAUGE_NEEDLE_LENGTH * Math.cos(radians)).toFixed(2));
+    const valueLabel = accessibleLabel || `Speed ${formatMbps(safeSpeed)} megabits per second`;
 
     elements.gaugeValue.textContent = formatMbps(safeSpeed);
     elements.gaugeUnit.textContent = 'Mbps';
@@ -97,7 +129,10 @@
     elements.gaugeNeedleShadow.setAttribute('y2', needleY);
     elements.gaugeNeedle.setAttribute('x2', needleX);
     elements.gaugeNeedle.setAttribute('y2', needleY);
-    elements.gauge.setAttribute('aria-label', accessibleLabel || `Speed ${formatMbps(safeSpeed)} megabits per second`);
+    elements.gauge.setAttribute(
+      'aria-label',
+      `${valueLabel}; scale maximum ${formatGaugeMaximum(gaugeMaxMbps)} megabits per second`,
+    );
   }
 
   function setPhase(name, phase, statusText) {
@@ -163,13 +198,17 @@
       if (
         typeof config.name !== 'string' ||
         !Number.isSafeInteger(config.maxDownloadBytes) || config.maxDownloadBytes < 1024 ||
-        !Number.isSafeInteger(config.maxUploadBytes) || config.maxUploadBytes < 1024
+        !Number.isSafeInteger(config.maxUploadBytes) || config.maxUploadBytes < 1024 ||
+        typeof config.clientIp !== 'string' || !config.clientIp ||
+        typeof config.version !== 'string' || !config.version
       ) {
         throw new Error('Server configuration is invalid');
       }
       serverConfig = config;
       elements.serverName.textContent = config.name;
       elements.serverAddress.textContent = window.location.host || 'This self-hosted instance';
+      elements.clientIp.textContent = config.clientIp;
+      elements.appVersion.textContent = config.version;
       elements.serverHealth.textContent = 'Server online';
       elements.serverHealth.parentElement.dataset.state = 'online';
       elements.start.disabled = testRunning;
@@ -181,6 +220,8 @@
       serverConfig = null;
       elements.serverName.textContent = 'Server not responding';
       elements.serverAddress.textContent = 'Check your connection and retry';
+      elements.clientIp.textContent = 'Unavailable';
+      elements.appVersion.textContent = 'Unavailable';
       elements.serverHealth.textContent = 'Server offline';
       elements.serverHealth.parentElement.dataset.state = 'offline';
       elements.start.disabled = testRunning;
@@ -440,6 +481,7 @@
       const download = await measureDownload();
       const upload = await measureUpload();
       lastResult = { ...latency, download, upload };
+      setGaugeMaximumForBandwidth(Math.max(download, upload));
       setGauge(upload, `Upload speed ${formatMbps(upload)} megabits per second`);
       setState('complete', 'COMPLETE', 'Test complete');
       elements.progressCaption.textContent = 'Complete · your latest results are ready';

@@ -93,7 +93,7 @@
               <span id="gauge-unit">Mbps</span>
             </div>
             <span class="gauge-min" aria-hidden="true">0</span>
-            <span class="gauge-max" aria-hidden="true">1000+</span>
+            <span id="gauge-max-label" class="gauge-max" aria-hidden="true">100</span>
           </div>
 
           <button id="start-test" class="start-button" type="button" disabled>
@@ -191,6 +191,17 @@
             </div>
             <span class="server-card-live"><span class="status-dot" aria-hidden="true"></span> LIVE</span>
           </div>
+
+          <dl class="client-facts" aria-label="Client and application details">
+            <div class="client-fact">
+              <dt>YOUR IP ADDRESS</dt>
+              <dd id="client-ip">—</dd>
+            </div>
+            <div class="client-fact">
+              <dt>APP VERSION</dt>
+              <dd id="app-version">—</dd>
+            </div>
+          </dl>
         </div>
       </div>
 
@@ -232,7 +243,7 @@
           <path d="m9 12 2 2 4-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </span>
-      <p><strong>Your test stays yours.</strong> NetSpeed runs on your server and doesn't create accounts, store results, or use third-party analytics.</p>
+      <p><strong>Your test stays yours.</strong> The IP shown above is the address your NetSpeed server sees for this connection. NetSpeed doesn't create accounts, store test results, or use third-party analytics.</p>
     </section>
   </main>
 
