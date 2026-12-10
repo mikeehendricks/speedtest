@@ -10,7 +10,7 @@ NetSpeed is a lightweight, self-hosted browser speed test with a live gauge and 
 
 ### Measuring a connection
 
-![NetSpeed download measurement in progress](docs/screenshots/dashboard-testing.png)
+![NetSpeed upload measurement in progress with the gauge needle following the live result](docs/screenshots/dashboard-testing.png)
 
 ### Completed results
 

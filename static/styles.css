@@ -384,9 +384,9 @@ a:focus-visible {
 }
 
 .gauge-needle {
-  /* The SVG rotate() attribute owns the pivot in viewBox units; a CSS pixel
-     origin drifts as the responsive SVG scales. */
-  transition: transform 220ms cubic-bezier(0.2, 0.7, 0.25, 1);
+  /* Its parent translates the local origin to the hub, so rotation stays
+     anchored in viewBox space even while values animate rapidly. */
+  transition: transform 180ms linear;
 }
 
 .needle-shadow,
