@@ -58,7 +58,10 @@ class ServerTestCase(unittest.TestCase):
             "clientIp": "127.0.0.1",
             "version": _app_version(),
         })
-        self.assertEqual(self.headers_dict(headers)["cache-control"], "no-store, no-cache, must-revalidate, max-age=0")
+        found = self.headers_dict(headers)
+        self.assertEqual(found["cache-control"], "no-store, no-cache, must-revalidate, max-age=0")
+        self.assertEqual(found["x-netspeed-client-ip"], "127.0.0.1")
+        self.assertEqual(found["x-netspeed-version"], _app_version())
 
     def test_config_uses_loopback_proxy_client_ip(self) -> None:
         status, _headers, body = self.request(
@@ -95,7 +98,12 @@ class ServerTestCase(unittest.TestCase):
         status, headers, body = self.request("GET", "/")
         self.assertEqual(status, 200)
         self.assertIn(b"NetSpeed", body)
+        self.assertIn(b'id="client-ip"', body)
+        self.assertIn(b'id="app-version"', body)
+        self.assertIn(b'id="download-footnote"', body)
+        self.assertIn(b'id="upload-footnote"', body)
         found = self.headers_dict(headers)
+        self.assertIn("no-store", found["cache-control"])
         self.assertEqual(found["x-content-type-options"], "nosniff")
         self.assertNotIn("x-frame-options", found)
         self.assertIn("frame-ancestors 'self'", found["content-security-policy"])
@@ -111,7 +119,9 @@ class ServerTestCase(unittest.TestCase):
             with self.subTest(path=path):
                 status, headers, body = self.request("GET", path)
                 self.assertEqual(status, 200)
-                self.assertEqual(self.headers_dict(headers)["content-type"], content_type)
+                found = self.headers_dict(headers)
+                self.assertEqual(found["content-type"], content_type)
+                self.assertIn("no-store", found["cache-control"])
                 self.assertGreater(len(body), 100)
 
     def test_api_ping_is_empty_and_uncacheable(self) -> None:
@@ -124,12 +134,15 @@ class ServerTestCase(unittest.TestCase):
 
     def test_download_stream_has_exact_requested_length_and_no_compression(self) -> None:
         size = 128_371
-        status, headers, body = self.request("GET", f"/api/download?bytes={size}")
+        status, headers, body = self.request(
+            "GET", f"/api/download?bytes={size}&nonce=test-run-1"
+        )
         self.assertEqual(status, 200)
         self.assertEqual(len(body), size)
         found = self.headers_dict(headers)
         self.assertEqual(found["content-length"], str(size))
         self.assertEqual(found["content-encoding"], "identity")
+        self.assertEqual(found["x-accel-buffering"], "no")
         self.assertEqual(found["accept-ranges"], "none")
         self.assertIn("no-store", found["cache-control"])
 
@@ -140,6 +153,8 @@ class ServerTestCase(unittest.TestCase):
             ("/api/download?bytes=0", 400),
             ("/api/download?bytes=abc", 400),
             ("/api/download?bytes=1&bytes=2", 400),
+            ("/api/download?bytes=1&nonce=bad%20nonce", 400),
+            ("/api/download?bytes=1&nonce=a&nonce=b", 400),
             ("/api/download?bytes=2097153", 413),
             ("/api/download?bytes=" + ("9" * 5000), 413),
             ("/api/download?bytes=1&other=2", 400),
