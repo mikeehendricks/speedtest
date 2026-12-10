@@ -159,7 +159,7 @@
                 <span class="metric-label">DOWNLOAD</span>
               </div>
               <div class="metric-value-row"><output id="download-value">—</output><span class="metric-unit">Mbps</span></div>
-              <p class="metric-footnote">Getting data</p>
+              <p id="download-footnote" class="metric-footnote">Getting data</p>
             </article>
 
             <article class="metric-card metric-upload">
@@ -172,7 +172,7 @@
                 <span class="metric-label">UPLOAD</span>
               </div>
               <div class="metric-value-row"><output id="upload-value">—</output><span class="metric-unit">Mbps</span></div>
-              <p class="metric-footnote">Sending data</p>
+              <p id="upload-footnote" class="metric-footnote">Sending data</p>
             </article>
           </div>
 
@@ -192,14 +192,10 @@
             <span class="server-card-live"><span class="status-dot" aria-hidden="true"></span> LIVE</span>
           </div>
 
-          <dl class="client-facts" aria-label="Client and application details">
+          <dl class="client-facts" aria-label="Client details">
             <div class="client-fact">
               <dt>YOUR IP ADDRESS</dt>
-              <dd id="client-ip">—</dd>
-            </div>
-            <div class="client-fact">
-              <dt>APP VERSION</dt>
-              <dd id="app-version">—</dd>
+              <dd id="client-ip">Loading…</dd>
             </div>
           </dl>
         </div>
@@ -249,6 +245,7 @@
 
   <footer class="site-footer">
     <span>NETSPEED <span class="footer-separator">/</span> SELF-HOSTED NETWORK TOOL</span>
+    <span class="footer-version">APP VERSION <strong id="app-version">Loading…</strong></span>
     <span>Built for a clearer connection.</span>
   </footer>
 

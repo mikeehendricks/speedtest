@@ -4,6 +4,8 @@
   const TEST_DURATION_MS = 8000;
   const PING_SAMPLES = 8;
   const INITIAL_UPLOAD_BYTES = 4096;
+  const INITIAL_DOWNLOAD_CHUNK_BYTES = 256 * 1024;
+  const MIN_DOWNLOAD_CHUNK_BYTES = 64 * 1024;
   const MAX_UPLOAD_CHUNK_BYTES = 2 * 1024 * 1024;
   const MAX_DOWNLOAD_CHUNK_BYTES = 16 * 1024 * 1024;
   const GAUGE_ARC_LENGTH = 393;
@@ -38,6 +40,8 @@
     jitter: document.getElementById('jitter-value'),
     download: document.getElementById('download-value'),
     upload: document.getElementById('upload-value'),
+    downloadFootnote: document.getElementById('download-footnote'),
+    uploadFootnote: document.getElementById('upload-footnote'),
     progressCaption: document.getElementById('progress-caption'),
     copyButton: document.getElementById('copy-result'),
     copyLabel: document.getElementById('copy-label'),
@@ -75,6 +79,10 @@
   function formatMbps(value) {
     if (!Number.isFinite(value) || value < 0) return '—';
     if (value >= 10000) return `${(value / 1000).toFixed(1)}k`;
+    if (value === 0) return formatNumber(0, 1);
+    if (value < 0.001) return '<0.001';
+    if (value < 0.1) return formatNumber(value, 3);
+    if (value < 1) return formatNumber(value, 2);
     return formatNumber(value, 1);
   }
 
@@ -148,9 +156,13 @@
     if (metric === 'jitter') elements.jitter.textContent = formatNumber(value, 1);
     if (metric === 'download') elements.download.textContent = formatMbps(value);
     if (metric === 'upload') elements.upload.textContent = formatMbps(value);
-    if (options.complete && metricCards[metric]) {
-      metricCards[metric].classList.remove('is-active');
-      metricCards[metric].classList.add('is-complete');
+    if (options.complete) {
+      if (metricCards[metric]) {
+        metricCards[metric].classList.remove('is-active');
+        metricCards[metric].classList.add('is-complete');
+      }
+      if (metric === 'download') elements.downloadFootnote.textContent = 'Measured';
+      if (metric === 'upload') elements.uploadFootnote.textContent = 'Measured';
     }
   }
 
@@ -198,17 +210,19 @@
       if (
         typeof config.name !== 'string' ||
         !Number.isSafeInteger(config.maxDownloadBytes) || config.maxDownloadBytes < 1024 ||
-        !Number.isSafeInteger(config.maxUploadBytes) || config.maxUploadBytes < 1024 ||
-        typeof config.clientIp !== 'string' || !config.clientIp ||
-        typeof config.version !== 'string' || !config.version
+        !Number.isSafeInteger(config.maxUploadBytes) || config.maxUploadBytes < 1024
       ) {
         throw new Error('Server configuration is invalid');
       }
-      serverConfig = config;
+      const clientIp = (typeof config.clientIp === 'string' && config.clientIp.trim()) ||
+        (response.headers.get('X-NetSpeed-Client-IP') || '').trim() || 'Unavailable';
+      const version = (typeof config.version === 'string' && config.version.trim()) ||
+        (response.headers.get('X-NetSpeed-Version') || '').trim() || 'Unknown';
+      serverConfig = { ...config, clientIp, version };
       elements.serverName.textContent = config.name;
       elements.serverAddress.textContent = window.location.host || 'This self-hosted instance';
-      elements.clientIp.textContent = config.clientIp;
-      elements.appVersion.textContent = config.version;
+      elements.clientIp.textContent = clientIp;
+      elements.appVersion.textContent = version;
       elements.serverHealth.textContent = 'Server online';
       elements.serverHealth.parentElement.dataset.state = 'online';
       elements.start.disabled = testRunning;
@@ -278,11 +292,19 @@
     return { ping, jitter };
   }
 
-  async function downloadWorker(context) {
+  async function downloadWorker(context, workerId) {
+    const minChunkBytes = Math.min(MIN_DOWNLOAD_CHUNK_BYTES, context.maxChunkBytes);
+    let chunkBytes = Math.min(INITIAL_DOWNLOAD_CHUNK_BYTES, context.maxChunkBytes);
+    let requestSequence = 0;
+
     while (!context.controller.signal.aborted && performance.now() < context.deadline) {
       let reader;
+      let requestBytes = 0;
+      const requestStartedAt = performance.now();
+      const nonce = `${context.requestNonce}-${workerId}-${requestSequence}`;
+      requestSequence += 1;
       try {
-        const response = await fetch(`/api/download?bytes=${context.chunkBytes}`, {
+        const response = await fetch(`/api/download?bytes=${chunkBytes}&nonce=${nonce}`, {
           cache: 'no-store',
           headers: { Accept: 'application/octet-stream' },
           signal: context.controller.signal,
@@ -295,7 +317,11 @@
         while (!context.controller.signal.aborted) {
           const chunk = await reader.read();
           if (chunk.done) break;
-          if (chunk.value) context.bytes += chunk.value.byteLength;
+          if (chunk.value) {
+            const receivedBytes = chunk.value.byteLength;
+            requestBytes += receivedBytes;
+            context.bytes += receivedBytes;
+          }
         }
       } catch (error) {
         if (!context.controller.signal.aborted && error.name !== 'AbortError') context.failures += 1;
@@ -314,6 +340,15 @@
           }
         }
       }
+
+      if (requestBytes > 0) {
+        const elapsedSeconds = Math.max(0.001, (performance.now() - requestStartedAt) / 1000);
+        const observedBytesPerSecond = requestBytes / elapsedSeconds;
+        chunkBytes = Math.max(
+          minChunkBytes,
+          Math.min(context.maxChunkBytes, Math.round(observedBytesPerSecond * 0.8)),
+        );
+      }
     }
   }
 
@@ -331,7 +366,8 @@
       deadline: startedAt + TEST_DURATION_MS,
       bytes: 0,
       failures: 0,
-      chunkBytes: Math.max(1024, Math.min(MAX_DOWNLOAD_CHUNK_BYTES, serverConfig.maxDownloadBytes)),
+      maxChunkBytes: Math.max(1024, Math.min(MAX_DOWNLOAD_CHUNK_BYTES, serverConfig.maxDownloadBytes)),
+      requestNonce: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
     };
     const stopTimer = window.setTimeout(() => controller.abort(), TEST_DURATION_MS);
     const progressTimer = window.setInterval(() => {
@@ -342,7 +378,11 @@
     }, 160);
 
     try {
-      await Promise.all(Array.from({ length: Math.min(4, serverConfig.parallelStreams || 4) }, () => downloadWorker(context)));
+      await Promise.all(
+        Array.from({ length: Math.min(4, serverConfig.parallelStreams || 4) }, (_unused, workerId) =>
+          downloadWorker(context, workerId),
+        ),
+      );
     } finally {
       window.clearTimeout(stopTimer);
       window.clearInterval(progressTimer);
@@ -448,6 +488,8 @@
     elements.jitter.textContent = '—';
     elements.download.textContent = '—';
     elements.upload.textContent = '—';
+    elements.downloadFootnote.textContent = 'Getting data';
+    elements.uploadFootnote.textContent = 'Sending data';
     elements.gaugeUnit.textContent = 'Mbps';
     setGauge(0, 'Speed test in progress');
     Object.entries(phaseElements).forEach(([name]) => setPhase(name, 'pending', 'READY'));
@@ -490,6 +532,8 @@
       elements.copyButton.disabled = false;
       announce(`Test complete. Download ${formatMbps(download)} megabits per second, upload ${formatMbps(upload)} megabits per second, ping ${formatNumber(latency.ping, 1)} milliseconds.`);
     } catch (_error) {
+      if (phaseElements.download.dataset.phase === 'active') elements.downloadFootnote.textContent = 'Not measured';
+      if (phaseElements.upload.dataset.phase === 'active') elements.uploadFootnote.textContent = 'Not measured';
       setState('error', 'TEST FAILED', 'We couldn’t finish the test');
       elements.testHint.textContent = 'Your results were not saved. You can try again.';
       elements.buttonLabel.textContent = serverConfig ? 'TRY AGAIN' : 'RETRY CONNECTION';

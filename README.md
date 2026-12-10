@@ -47,7 +47,7 @@ The video below shows a complete run in the app. It is 25 seconds long. The reco
 - **Upload:** an eight-second test with adaptive request sizes and up to four parallel streams; the server consumes the bytes and does not save or echo them.
 - Speeds are shown in decimal **Mbps**. Results exist only in the current browser session and are not uploaded to a results database.
 
-The gauge uses a linear, adaptive Mbps scale. It expands during measurement when needed, then sets its maximum to a readable value at least **50% above the higher of the measured download and upload speeds**. The displayed client IP is the address NetSpeed sees for the connection. The app version is the short installed source revision; an uninstalled source checkout is labeled `development`.
+The gauge uses a linear, adaptive Mbps scale. It expands during measurement when needed, then sets its maximum to a readable value at least **50% above the higher of the measured download and upload speeds**. The displayed client IP is the address NetSpeed sees for the connection. The app version is shown in the page footer as the short installed source revision; an uninstalled source checkout is labeled `development`.
 
 The sample Nginx configuration forwards the client address using `X-Real-IP`; NetSpeed trusts that header only when the request comes from loopback. If you use a different proxy, make sure it replaces forwarded-address headers and connects to NetSpeed from a trusted local address.
 

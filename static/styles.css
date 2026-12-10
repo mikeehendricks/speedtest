@@ -742,7 +742,7 @@ a:focus-visible {
 
 .client-facts {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 10px;
   max-width: 100%;
   margin: 10px 0 0;
@@ -971,6 +971,19 @@ a:focus-visible {
 .footer-separator {
   color: #7890a6;
   padding: 0 4px;
+}
+
+.footer-version {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.footer-version strong {
+  color: #8195a8;
+  font: inherit;
+  letter-spacing: 0.05em;
 }
 
 .clipboard-fallback {

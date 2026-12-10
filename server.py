@@ -232,6 +232,8 @@ class NetSpeedHandler(BaseHTTPRequestHandler):
                 return
             real_ip_headers = self.headers.get_all("X-Real-IP") or []
             real_ip = real_ip_headers[0] if len(real_ip_headers) == 1 else None
+            client_ip = _client_ip_from_peer(self.client_address[0], real_ip)
+            version = _app_version()
             self._send_json(
                 200,
                 {
@@ -239,9 +241,13 @@ class NetSpeedHandler(BaseHTTPRequestHandler):
                     "maxDownloadBytes": self.server.max_download_bytes,  # type: ignore[attr-defined]
                     "maxUploadBytes": self.server.max_upload_bytes,  # type: ignore[attr-defined]
                     "parallelStreams": 4,
-                    "clientIp": _client_ip_from_peer(self.client_address[0], real_ip),
-                    "version": _app_version(),
+                    "clientIp": client_ip,
+                    "version": version,
                 },
+                extra_headers=(
+                    ("X-NetSpeed-Client-IP", client_ip),
+                    ("X-NetSpeed-Version", version),
+                ),
             )
             return
         if path == "/api/ping":
@@ -270,7 +276,8 @@ class NetSpeedHandler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+        self.send_header("Pragma", "no-cache")
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -283,8 +290,18 @@ class NetSpeedHandler(BaseHTTPRequestHandler):
         except ValueError:
             self._send_json(400, {"error": "Invalid download size"})
             return
-        if set(params) != {"bytes"} or len(params["bytes"]) != 1:
+        if (
+            "bytes" not in params
+            or set(params) - {"bytes", "nonce"}
+            or len(params["bytes"]) != 1
+        ):
             self._send_json(400, {"error": "Specify one bytes parameter"})
+            return
+        if "nonce" in params and (
+            len(params["nonce"]) != 1
+            or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", params["nonce"][0])
+        ):
+            self._send_json(400, {"error": "Invalid download nonce"})
             return
         raw_size = params["bytes"][0]
         if not re.fullmatch(r"[0-9]+", raw_size):
@@ -306,6 +323,7 @@ class NetSpeedHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", "application/octet-stream")
         self.send_header("Content-Length", str(size))
         self.send_header("Content-Encoding", "identity")
+        self.send_header("X-Accel-Buffering", "no")
         self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
         self.send_header("Pragma", "no-cache")
         self.send_header("Expires", "0")
